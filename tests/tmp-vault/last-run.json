@@ -1,0 +1,34 @@
+[
+  {
+    "name": "1) SAVE unencrypted .txt then READ back",
+    "status": "PASS"
+  },
+  {
+    "name": "2) SAVE encrypted .edoc then READ with correct password",
+    "status": "PASS"
+  },
+  {
+    "name": "3) Wrong password fails; no password is detectable as encrypted",
+    "status": "PASS"
+  },
+  {
+    "name": "4) EDIT then re-save encrypted; re-open has new html",
+    "status": "PASS"
+  },
+  {
+    "name": "5) REMOVE password: write inner JSON as plaintext; not encrypted",
+    "status": "PASS"
+  },
+  {
+    "name": "6) looksLikeOfficeEncrypted empty/small vs OLE magic",
+    "status": "PASS"
+  },
+  {
+    "name": "7) Unicode / special characters in title and html",
+    "status": "PASS"
+  },
+  {
+    "name": "8) html-to-docx + mammoth round-trip (optional)",
+    "status": "PASS"
+  }
+]
