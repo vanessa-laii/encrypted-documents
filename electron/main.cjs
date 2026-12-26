@@ -144,7 +144,8 @@ async function readDocument(filePath, password) {
 async function writeDocument({ filePath, title, html, password, format }) {
   const chosenFormat = format || path.extname(filePath).slice(1).toLowerCase() || "edoc";
 
-  if (password) {
+  const protect = typeof password === "string" && password.trim().length > 0;
+  if (protect) {
     const payload = Buffer.from(
       JSON.stringify({
         v: 1,

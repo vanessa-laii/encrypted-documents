@@ -4,7 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import Placeholder from "@tiptap/extension-placeholder";
-import PasswordModal from "./PasswordModal.jsx";
+import PasswordModal, { isUsablePassword } from "./PasswordModal.jsx";
 import FindBar from "./FindBar.jsx";
 import {
   collectMatches,
@@ -25,6 +25,8 @@ import {
   BulletIcon,
   NumberIcon,
 } from "./icons.jsx";
+
+const TITLE_MAX = 80;
 
 function formatWhen(iso) {
   try {
@@ -82,6 +84,8 @@ export default function App() {
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(null);
   const [styleOpen, setStyleOpen] = useState(false);
+  const [titleEditing, setTitleEditing] = useState(false);
+  const [pageMode, setPageMode] = useState("edit");
   const [filePicker, setFilePicker] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [replaceMode, setReplaceMode] = useState(false);
@@ -95,6 +99,7 @@ export default function App() {
   const findInputRef = useRef(null);
   const matchesRef = useRef([]);
   const matchIndexRef = useRef(0);
+  const saveAsRef = useRef(false);
 
   const editor = useEditor({
     extensions: [
@@ -105,8 +110,14 @@ export default function App() {
       SearchHighlight,
     ],
     content: "<p></p>",
+    editable: true,
     onUpdate: () => setDirty(true),
   });
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.setEditable(pageMode === "edit");
+  }, [editor, pageMode]);
 
   const refresh = useCallback(async () => {
     if (!window.cabinet) return;
@@ -243,35 +254,39 @@ export default function App() {
         setPendingOpen(doc.filePath);
         setPwMode("unlock");
       }
-      return;
+      return false;
     }
     if (doc.needsPassword) {
       setPendingOpen(doc.filePath);
       setPwMode("unlock");
       setError("");
-      return;
+      return false;
     }
-    setTitle(doc.title || "Untitled document");
+    setTitle((doc.title || "Untitled document").slice(0, TITLE_MAX));
     setFilePath(doc.filePath);
     setEncrypted(!!doc.encrypted);
+    if (!doc.encrypted) setPassword("");
     editor?.commands.setContent(doc.html || "<p></p>");
     setDirty(false);
     setError("");
     setFilePicker(false);
+    setTitleEditing(false);
     setStatus("All changes saved");
+    return true;
   }
 
   async function openFile(path, pass) {
     const doc = await window.cabinet.openPath(path, pass || null);
-    applyDoc(doc);
-    if (!doc.needsPassword && !doc.error && pass) setPassword(pass);
+    const ok = applyDoc(doc);
+    if (ok && pass) setPassword(pass);
+    return { ok, doc };
   }
 
   async function onNew() {
     setMenu(null);
     const doc = await window.cabinet.newDocument();
     setPassword("");
-    applyDoc({ ...doc, title: "Untitled document" });
+    applyDoc({ ...doc, title: "Untitled document", encrypted: false });
   }
 
   async function onOpenAnywhere() {
@@ -292,6 +307,7 @@ export default function App() {
     if (result.canceled) return;
     setFilePath(result.filePath);
     setEncrypted(!!result.encrypted);
+    if (!result.encrypted) setPassword("");
     setDirty(false);
     setStatus("All changes saved");
     await refresh();
@@ -299,11 +315,22 @@ export default function App() {
 
   async function onSave() {
     setMenu(null);
+    saveAsRef.current = false;
     if (encrypted && !password) {
       setPwMode("save");
       return;
     }
-    await saveWith(password);
+    await saveWith(encrypted ? password : "");
+  }
+
+  async function onSaveAs() {
+    setMenu(null);
+    if (encrypted && !password) {
+      saveAsRef.current = true;
+      setPwMode("save");
+      return;
+    }
+    await saveWith(encrypted ? password : "", true);
   }
 
   async function onExportPdf() {
@@ -323,29 +350,44 @@ export default function App() {
     await refresh();
   }
 
-  function handlePassword(value, confirm) {
+  async function handlePassword(value, confirm) {
     if (pwMode === "unlock") {
-      openFile(pendingOpen, value);
+      if (!value) {
+        setError("Enter the password.");
+        return;
+      }
+      const { ok } = await openFile(pendingOpen, value);
+      if (!ok) return;
       setPwMode(null);
       setPendingOpen(null);
       return;
     }
     if (pwMode === "set" || pwMode === "save") {
+      if (pwMode === "set" && !isUsablePassword(value)) {
+        setError("Use at least 4 characters. A blank or spaces-only password is not allowed.");
+        return;
+      }
+      if (pwMode === "save" && !value) {
+        setError("Enter the password.");
+        return;
+      }
       if (confirm !== undefined && value !== confirm) {
         setError("Passwords do not match.");
         return;
       }
+      const asCopy = pwMode === "set" || saveAsRef.current;
+      saveAsRef.current = false;
       setPassword(value);
       setEncrypted(true);
       setPwMode(null);
-      saveWith(value, pwMode === "set");
+      await saveWith(value, asCopy);
       return;
     }
     if (pwMode === "remove") {
       setPassword("");
       setEncrypted(false);
       setPwMode(null);
-      saveWith("", true);
+      await saveWith("", true);
     }
   }
 
@@ -370,16 +412,39 @@ export default function App() {
         />
         <div className="header-main">
           <div className="title-row">
-            <input
-              className="doc-title"
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setDirty(true);
-              }}
-              aria-label="Document title"
-            />
-            <span className="star">{encrypted ? "Protected" : dirty ? "Editing" : status || "Saved"}</span>
+            {titleEditing ? (
+              <input
+                className="doc-title"
+                value={title}
+                maxLength={TITLE_MAX}
+                style={{ width: `${Math.min(Math.max(title.length, 14), TITLE_MAX) + 2}ch` }}
+                onChange={(e) => {
+                  setTitle(e.target.value.slice(0, TITLE_MAX));
+                  setDirty(true);
+                }}
+                onBlur={() => setTitleEditing(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === "Escape") {
+                    e.preventDefault();
+                    setTitleEditing(false);
+                  }
+                }}
+                aria-label="Document title"
+                autoFocus
+              />
+            ) : (
+              <h1
+                className="doc-title-view"
+                title="Click to rename"
+                onClick={() => setTitleEditing(true)}
+              >
+                {title || "Untitled document"}
+              </h1>
+            )}
+            <span className="star">
+              {encrypted ? "Protected" : dirty ? "Unsaved" : status || "Saved"}
+              {titleEditing ? ` · ${title.length}/${TITLE_MAX}` : ""}
+            </span>
           </div>
           <nav className="menubar">
             <Menu id="file" label="File" open={menu} setOpen={setMenu}>
@@ -403,13 +468,7 @@ export default function App() {
               <button type="button" onClick={onSave}>
                 Save <kbd>Ctrl+S</kbd>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenu(null);
-                  saveWith(password, true);
-                }}
-              >
+              <button type="button" onClick={onSaveAs}>
                 Save as…
               </button>
               <button type="button" onClick={onExportPdf}>
@@ -465,8 +524,23 @@ export default function App() {
               </button>
             </Menu>
             <Menu id="view" label="View" open={menu} setOpen={setMenu}>
-              <button type="button" onClick={() => setMenu(null)}>
-                Print layout
+              <button
+                type="button"
+                onClick={() => {
+                  setPageMode("edit");
+                  setMenu(null);
+                }}
+              >
+                Editing {pageMode === "edit" ? "✓" : ""}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPageMode("view");
+                  setMenu(null);
+                }}
+              >
+                Viewing {pageMode === "view" ? "✓" : ""}
               </button>
             </Menu>
             <Menu id="insert" label="Insert" open={menu} setOpen={setMenu}>
@@ -532,12 +606,31 @@ export default function App() {
         </div>
         <div className="header-actions">
           {encrypted ? <span className="lock-chip">Locked</span> : null}
+          <div className="mode-switch" role="group" aria-label="Page mode">
+            <button
+              type="button"
+              className={pageMode === "edit" ? "on" : ""}
+              aria-pressed={pageMode === "edit"}
+              onClick={() => setPageMode("edit")}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              className={pageMode === "view" ? "on" : ""}
+              aria-pressed={pageMode === "view"}
+              onClick={() => setPageMode("view")}
+            >
+              View
+            </button>
+          </div>
           <button type="button" className="save-btn" onClick={onSave}>
             Save
           </button>
         </div>
       </header>
 
+      {pageMode === "edit" && (
       <div className="toolbar-wrap">
         <div className="toolbar" role="toolbar" aria-label="Formatting">
           <button type="button" title="Undo" aria-label="Undo" onClick={() => editor.chain().focus().undo().run()}>
@@ -656,6 +749,7 @@ export default function App() {
           </button>
         </div>
       </div>
+      )}
 
       {findOpen && (
         <FindBar
@@ -681,7 +775,7 @@ export default function App() {
       )}
 
       <main className="stage">
-        <article className="page">
+        <article className={`page ${pageMode === "view" ? "is-viewing" : ""}`}>
           <EditorContent editor={editor} />
         </article>
       </main>
