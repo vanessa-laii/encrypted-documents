@@ -16,7 +16,7 @@ let mainWindow;
 let vaultDir;
 
 function defaultVault() {
-  return path.join(app.getPath("documents"), "Cabinet");
+  return path.join(app.getPath("documents"), "Document Reader");
 }
 
 function createWindow() {
@@ -26,7 +26,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     backgroundColor: "#f9fbfd",
-    title: "Cabinet",
+    title: "Document Reader",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -103,7 +103,7 @@ async function readDocument(filePath, password) {
   if (looksLikeOfficeEncrypted(buf) || ext === ".doc") {
     return {
       error:
-        "This looks like a password-protected or old binary Word file. Open it in Microsoft Word, save as .docx without a Word password (or copy the text), then open that file here. Cabinet uses its own optional encryption instead of Word's Office format.",
+        "This looks like a password-protected or old binary Word file. Open it in Microsoft Word, save as .docx without a Word password (or copy the text), then open that file here. Document Reader uses its own optional encryption instead of Word's Office format.",
     };
   }
 
@@ -135,7 +135,7 @@ async function readDocument(filePath, password) {
   }
 
   if (ext === ".edoc") {
-    return { error: "This .edoc file is damaged or not a Cabinet document." };
+    return { error: "This .edoc file is damaged or not a Document Reader file." };
   }
 
   return { error: `Unsupported file type: ${ext || "(none)"}` };
@@ -266,7 +266,7 @@ ipcMain.handle("doc:save", async (_e, payload) => {
       title: payload.password ? "Save encrypted document" : "Save document",
       defaultPath: path.join(vaultDir, suggested),
       filters: payload.password
-        ? [{ name: "Encrypted Cabinet", extensions: ["edoc"] }]
+        ? [{ name: "Encrypted Document Reader", extensions: ["edoc"] }]
         : [
             { name: "Word document", extensions: ["docx"] },
             { name: "Plain text", extensions: ["txt"] },

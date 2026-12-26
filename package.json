@@ -13,14 +13,14 @@
   },
   "build": {
     "appId": "com.cabinet.documents",
-    "productName": "Cabinet",
+    "productName": "Document Reader",
     "files": [
       "dist/**/*",
       "electron/**/*",
       "package.json"
     ],
     "directories": {
-      "output": "release"
+      "output": "dist-win"
     },
     "win": {
       "signAndEditExecutable": false,

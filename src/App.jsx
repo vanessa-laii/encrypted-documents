@@ -441,7 +441,7 @@ export default function App() {
                 {title || "Untitled document"}
               </h1>
             )}
-            <span className="star">
+            <span className="doc-status">
               {encrypted ? "Protected" : dirty ? "Unsaved" : status || "Saved"}
               {titleEditing ? ` · ${title.length}/${TITLE_MAX}` : ""}
             </span>

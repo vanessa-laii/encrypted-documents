@@ -23,7 +23,7 @@ function isEncryptedBuffer(buf) {
 
 function decryptBuffer(buf, password) {
   if (!isEncryptedBuffer(buf)) {
-    throw new Error("Not an encrypted Cabinet file");
+    throw new Error("Not an encrypted Document Reader file");
   }
   const salt = buf.subarray(5, 21);
   const iv = buf.subarray(21, 33);
